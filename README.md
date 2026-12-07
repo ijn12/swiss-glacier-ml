@@ -85,7 +85,7 @@ Requires Python 3.12. Training targets PyTorch on Apple Silicon (MPS).
 
 - GLAMOS (2020). Swiss Glacier Inventory 2016, release 2020. doi:10.18750/inventory.sgi2016.r2020
 - Müller, F., Caflisch, T., Müller, G. (1976). Firn und Eis der Schweizer Alpen (Gletscherinventar). ETH Zürich. doi:10.18750/inventory.sgi1973.r1976
-- GLAMOS (2010). Swiss Glacier Inventory 2010. doi:10.18750/inventory.sgi2010.r2010
+- Fischer, M., Huss, M., Barboux, C., Hoelzle, M. (2014). The new Swiss Glacier Inventory SGI2010: relevance of using high-resolution source data in areas dominated by very small glaciers. Arctic, Antarctic, and Alpine Research 46(4), 933–945. doi:10.18750/inventory.sgi2010.r2010
 - Mannerfelt, E. S. et al. (2022). Halving of Swiss glacier volume since 1931 observed from terrestrial image photogrammetry. The Cryosphere 16, 3249–3268. doi:10.18750/inventory.sgi1931.r2022
 - GLAMOS (2025). Swiss Glacier Length Change, release 2025. doi:10.18750/lengthchange.2025.r2025
 - GLAMOS (2026). Swiss Glacier Mass Balance, release 2026. doi:10.18750/massbalance.2026.r2026
