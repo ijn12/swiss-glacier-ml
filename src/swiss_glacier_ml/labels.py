@@ -84,6 +84,15 @@ def load_inventory(year: int) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(out, geometry="geometry", crs=CRS)
 
 
+def load_debris_2016() -> gpd.GeoDataFrame:
+    """SGI2016 debris-cover polygons (subset of the glacier outlines)."""
+    rel, _ = INVENTORIES[2016]
+    gdf = gpd.read_file(GLAMOS_DIR / Path(rel).stem / "SGI_2016_debriscover.shp").to_crs(CRS)
+    gdf = gdf.rename(columns={"sgi-id": "sgi_id", "year_acq": "year_ref"})
+    gdf["geometry"] = gdf.geometry.make_valid()
+    return gdf[["sgi_id", "year_ref", "geometry"]]
+
+
 def load_table(name: str) -> pd.DataFrame:
     """GLAMOS CSV table with short column names (e.g. dL, Ba, ELA).
 
