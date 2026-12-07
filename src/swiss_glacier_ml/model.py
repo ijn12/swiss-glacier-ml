@@ -47,7 +47,8 @@ def predict_probs(model: torch.nn.Module, x: np.ndarray, device, win: int = 512,
     for i in range(0, len(coords), bs):
         batch = coords[i : i + bs]
         xb = torch.from_numpy(np.stack([x[:, r : r + win, c : c + win] for r, c in batch])).to(device)
-        pb = model(xb).softmax(1).float().cpu().numpy()
+        with torch.autocast(xb.device.type, dtype=torch.bfloat16, enabled=xb.device.type != "cpu"):
+            pb = model(xb).float().softmax(1).cpu().numpy()
         for (r, c), p in zip(batch, pb):
             acc[:, r : r + win, c : c + win] += p * wgt
             norm[r : r + win, c : c + win] += wgt

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glacier outlines</title>
+<style>
+  :root {
+    --fg: var(--foreground, #1f2328); --muted: var(--muted-foreground, #656d76);
+    --line: var(--border, #d0d7de); --card-bg: var(--card, #ffffff); --accent: #c2410c;
+    font-family: var(--font-sans, system-ui, sans-serif);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --fg: var(--foreground, #e6edf3); --muted: var(--muted-foreground, #8d96a0); --line: var(--border, #30363d); --card-bg: var(--card, #161b22); --accent: #f97316; }
+  }
+  body { margin: 0; color: var(--fg); font-size: 13px; line-height: 1.45; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .map { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .map svg { display: block; width: 100%; height: auto; }
+  .yr { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.65); color: #fff; padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .ctrl { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; }
+  .ctrl button { font: inherit; border: 1px solid var(--line); background: var(--card-bg); color: var(--fg); border-radius: 6px; padding: 3px 12px; cursor: pointer; }
+  .ctrl input { flex: 1; accent-color: var(--accent); }
+  h3 { margin: 0 0 4px; font-size: 14px; }
+  p { margin: 0 0 8px; color: var(--muted); }
+  #chart svg { width: 100%; height: 260px; display: block; overflow: visible; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12px; margin-top: 8px; }
+  td, th { text-align: right; padding: 2px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  td:first-child, th:first-child { text-align: left; }
+  tr.on td { color: var(--accent); font-weight: 600; }
+  @media (max-width: 640px) { .wrap { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="map">
+      <svg id="map" viewBox="0 0 __W__ __H__">
+        <image href="data:image/jpeg;base64,__BG__" width="__W__" height="__H__"/>
+        <g id="past"></g><g id="cur"></g>
+      </svg>
+      <div class="yr" id="yr"></div>
+    </div>
+    <div class="ctrl"><button id="play">Pause</button><input id="sl" type="range" min="0" step="1" aria-label="Epoch"></div>
+  </div>
+  <div>
+    <h3>__TITLE__</h3>
+    <p>U-Net outlines (run <code>__RUN__</code>) per orthophoto epoch. Earlier outlines shown faint. Background: orthophoto, display year __BGYEAR__, © swisstopo.</p>
+    <div id="chart"></div>
+    <table id="tbl"><thead><tr><th>Flight year</th><th>Image</th><th>Coverage</th><th>Area [km²]</th></tr></thead><tbody></tbody></table>
+  </div>
+</div>
+<script>
+const F = __FRAMES__, S = __SERIES__, INV = __INV__;
+const NS = 'http://www.w3.org/2000/svg';
+const past = document.getElementById('past'), cur = document.getElementById('cur');
+const sl = document.getElementById('sl'), yr = document.getElementById('yr'), btn = document.getElementById('play');
+sl.max = F.length - 1;
+const W = __W__;
+const sw = Math.max(1.5, W / 450);
+F.forEach((f, i) => {
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', f.path); p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', '#ffffff'); p.setAttribute('stroke-opacity', '0.35'); p.setAttribute('stroke-width', sw * 0.6);
+  p.style.display = 'none'; p.dataset.i = i; past.appendChild(p);
+});
+const curPath = document.createElementNS(NS, 'path');
+curPath.setAttribute('fill', 'rgba(249,115,22,0.18)'); curPath.setAttribute('stroke', '#f97316'); curPath.setAttribute('stroke-width', sw);
+cur.appendChild(curPath);
+
+// chart
+const host = document.getElementById('chart');
+const svg = document.createElementNS(NS, 'svg'); host.appendChild(svg);
+let marker;
+function drawChart() {
+  svg.innerHTML = '';
+  const w = host.clientWidth || 340, h = 260, m = {l: 44, r: 10, t: 10, b: 28};
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const ys = S.map(s => s.flightyear).concat(Object.keys(INV).map(Number));
+  const vs = S.map(s => s.area_km2).concat(Object.values(INV));
+  const x0 = Math.min(...ys) - 2, x1 = Math.max(...ys) + 2;
+  const pad = (Math.max(...vs) - Math.min(...vs)) * 0.15 || 0.5;
+  const y0 = Math.min(...vs) - pad, y1 = Math.max(...vs) + pad;
+  const sx = v => m.l + (v - x0) / (x1 - x0) * (w - m.l - m.r), sy = v => h - m.b - (v - y0) / (y1 - y0) * (h - m.t - m.b);
+  const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+  const step = (y1 - y0) > 4 ? 1 : 0.5;
+  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) {
+    el('line', {x1: m.l, x2: w - m.r, y1: sy(v), y2: sy(v), stroke: 'var(--line)'});
+    el('text', {x: m.l - 6, y: sy(v) + 4, 'text-anchor': 'end', 'font-size': 10, fill: 'var(--muted)'}).textContent = v.toFixed(step < 1 ? 1 : 0);
+  }
+  for (let v = Math.ceil(x0 / 10) * 10; v <= x1; v += 10)
+    el('text', {x: sx(v), y: h - 8, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)'}).textContent = v;
+  el('text', {x: 4, y: m.t + 2, 'font-size': 10, fill: 'var(--muted)'}).textContent = 'km²';
+  el('polyline', {points: S.map(s => `${sx(s.flightyear)},${sy(s.area_km2)}`).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.5, 'stroke-opacity': 0.6});
+  S.forEach(s => el('circle', {cx: sx(s.flightyear), cy: sy(s.area_km2), r: 3.5, fill: 'var(--accent)'}));
+  Object.entries(INV).forEach(([y, v]) => {
+    const g = el('rect', {x: sx(+y) - 4, y: sy(v) - 4, width: 8, height: 8, fill: 'none', stroke: 'var(--fg)', 'stroke-width': 1.3, transform: `rotate(45 ${sx(+y)} ${sy(v)})`});
+  });
+  el('circle', {cx: w - 150, cy: m.t + 6, r: 3.5, fill: 'var(--accent)'});
+  el('text', {x: w - 142, y: m.t + 10, 'font-size': 10, fill: 'var(--fg)'}).textContent = 'U-Net';
+  el('rect', {x: w - 92, y: m.t + 2, width: 8, height: 8, fill: 'none', stroke: 'var(--fg)', transform: `rotate(45 ${w - 88} ${m.t + 6})`});
+  el('text', {x: w - 78, y: m.t + 10, 'font-size': 10, fill: 'var(--fg)'}).textContent = 'SGI inventory';
+  marker = el('line', {y1: m.t, y2: h - m.b, stroke: 'var(--fg)', 'stroke-dasharray': '3 3', 'stroke-opacity': 0.6});
+  marker._sx = sx;
+}
+const tb = document.querySelector('#tbl tbody');
+S.forEach(s => tb.insertAdjacentHTML('beforeend', `<tr data-y="${s.flightyear}"><td>${s.flightyear}</td><td>${s.colormode}</td><td>${(s.coverage * 100).toFixed(0)} %</td><td>${s.area_km2.toFixed(2)}</td></tr>`));
+
+function show(i) {
+  sl.value = i; const f = F[i];
+  curPath.setAttribute('d', f.path); yr.textContent = f.year;
+  past.querySelectorAll('path').forEach(p => p.style.display = (+p.dataset.i < i) ? '' : 'none');
+  if (marker) { const x = marker._sx(f.year); marker.setAttribute('x1', x); marker.setAttribute('x2', x); }
+  tb.querySelectorAll('tr').forEach(r => r.classList.toggle('on', +r.dataset.y === f.year));
+}
+let i = 0, timer = null;
+function play() { timer = setInterval(() => show(i = (i + 1) % F.length), 1100); btn.textContent = 'Pause'; }
+function stop() { clearInterval(timer); timer = null; btn.textContent = 'Play'; }
+btn.onclick = () => timer ? stop() : play();
+sl.oninput = () => { stop(); show(i = +sl.value); };
+drawChart(); new ResizeObserver(() => { drawChart(); show(i); }).observe(host);
+show(0); play();
+</script>
+</body>
+</html>

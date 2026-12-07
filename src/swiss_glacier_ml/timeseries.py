@@ -1,9 +1,9 @@
 """Per-glacier outline time series from all orthophoto epochs.
 
-Region of interest: SGI1850 polygons intersecting the glacier's SGI2016
-outline, buffered by `ROI_BUFFER`. Little Ice Age extent bounds any later
-extent, so this region contains the glacier in every epoch; tributaries that
-were connected in 1850 are included and reported together.
+Region of interest (ROI): the SGI1850 extent intersecting the glacier's
+SGI2016 outline (buffered by `ROI_BUFFER`), restricted to pixels whose nearest
+SGI2016 glacier is the target. The nearest-glacier allocation approximates ice
+divides between glaciers that were connected in 1850.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pandas as pd
 import shapely
 from rasterio.features import rasterize, shapes
 from rasterio.transform import from_origin
-from scipy.ndimage import binary_opening, zoom
+from scipy.ndimage import binary_opening, distance_transform_edt, zoom
 
 from .config import CRS
 from .dem import fetch_dem
@@ -28,9 +28,19 @@ RES = 1.0
 
 
 def region_of_interest(sgi_id: str, inv2016: gpd.GeoDataFrame, inv1850: gpd.GeoDataFrame):
+    """Candidate region (polygon) before nearest-glacier allocation."""
     g = inv2016.set_index("sgi_id").loc[sgi_id].geometry
     lia = inv1850[inv1850.intersects(g)]
     return shapely.union_all(list(lia.geometry) + [g]).buffer(ROI_BUFFER)
+
+
+def allocation_mask(sgi_id: str, inv2016: gpd.GeoDataFrame, shape, transform) -> np.ndarray:
+    """True where the nearest SGI2016 glacier is `sgi_id`."""
+    ids = {sid: i + 1 for i, sid in enumerate(inv2016.sgi_id)}
+    lab = rasterize(((geom, ids[sid]) for sid, geom in zip(inv2016.sgi_id, inv2016.geometry)),
+                    out_shape=shape, transform=transform, fill=0, dtype="int32")
+    _, (ri, ci) = distance_transform_edt(lab == 0, return_indices=True)
+    return lab[ri, ci] == ids[sgi_id]
 
 
 def glacier_series(sgi_id: str, model, channels, device, inv2016, inv1850, min_coverage=MIN_COVERAGE):
@@ -39,6 +49,9 @@ def glacier_series(sgi_id: str, model, channels, device, inv2016, inv1850, min_c
     shape = (round(bb.height / RES), round(bb.width / RES))
     tr = from_origin(bb.xmin, bb.ymax, RES, RES)
     roi_mask = rasterize([(roi, 1)], out_shape=shape, transform=tr, fill=0, dtype="uint8").astype(bool)
+    near = inv2016[inv2016.intersects(shapely.box(bb.xmin, bb.ymin, bb.xmax, bb.ymax).buffer(2000))]
+    roi_mask &= allocation_mask(sgi_id, near, shape, tr)
+    roi = shapely.union_all([shapely.geometry.shape(g) for g, v in shapes(roi_mask.astype(np.uint8), mask=roi_mask, transform=tr) if v == 1])
 
     dem2 = fetch_dem(bb, 2.0)
     fill = float(np.nanmean(dem2))
@@ -46,7 +59,7 @@ def glacier_series(sgi_id: str, model, channels, device, inv2016, inv1850, min_c
     tile_base = {"elev": ((dem - 2800.0) / 800.0), "slope": slope_deg(dem) / 90.0}
 
     fp = ortho_footprints(bb)
-    ep = epochs(fp, roi)
+    ep = epochs(fp, roi.buffer(0))
     rows, outlines = [], []
     for e in ep.itertuples():
         fy = flightyear_raster(fp, e.display_year, bb, RES)
